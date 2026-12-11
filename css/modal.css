@@ -28,6 +28,9 @@
   padding:    2.5rem;
   width:      90%;
   max-width:  480px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   animation:  slide-up 0.2s ease;
 }
 

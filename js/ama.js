@@ -1,198 +1,188 @@
-/* ============================================================
-   ama.js — Ask Me Anything modal + Q&A feed
-   ============================================================
+const BACKEND_URL = '';
+const API_TIMEOUT_MS = 80000; // Allow for a Render Free cold start.
 
-   HOW IT WORKS
-   ─────────────
-   openAMA()   — shows the modal (called by buttons in the HTML)
-   closeAMA()  — hides the modal and resets form fields
-   sendAMA()   — POSTs the question to the backend API
-   loadQA()    — GETs answered questions and renders them
-   renderQA()  — builds the HTML cards from the API data
+const modal = document.getElementById('amaModal');
+const nameInput = document.getElementById('amaName');
+const questionInput = document.getElementById('amaText');
+const questionCount = document.getElementById('charCount');
+const sendButton = document.getElementById('sendBtn');
+const formError = document.getElementById('amaError');
+const formSuccess = document.getElementById('amaSuccess');
+const qaGrid = document.getElementById('qaGrid');
+const honeypotInput = document.getElementById('amaWebsite');
 
-   TO CONNECT YOUR BACKEND
-   ────────────────────────
-   Replace the BACKEND_URL value below with your Render (or any
-   other host) deployment URL, e.g.:
-     const BACKEND_URL = 'https://tora-ama.onrender.com';
-   ============================================================ */
+let sending = false;
 
+function showFormError(message) {
+  formError.textContent = message;
+  formError.style.display = 'block';
+}
 
-// ── Config ───────────────────────────────────────────────────
-
-// ⚠️  Replace this with your real backend URL before deploying
-const BACKEND_URL = 'https://ama-backend-production-a922.up.railway.app';
-
-
-// ── Modal: open ──────────────────────────────────────────────
+function clearDraft() {
+  nameInput.value = '';
+  questionInput.value = '';
+  questionCount.textContent = '0';
+}
 
 function openAMA() {
-  const modal   = document.getElementById('amaModal');
-  const sendBtn = document.getElementById('sendBtn');
-  const errEl   = document.getElementById('amaError');
-  const okEl    = document.getElementById('amaSuccess');
-
   modal.classList.add('active');
-
-  // Reset state from any previous submission attempt
-  errEl.style.display   = 'none';
-  okEl.style.display    = 'none';
-  sendBtn.disabled      = false;
-  sendBtn.textContent   = 'Send question →';
-
-  // Small delay so the animation plays before focus moves
-  setTimeout(() => document.getElementById('amaName').focus(), 100);
+  nameInput.focus();
 }
-
-
-// ── Modal: close ─────────────────────────────────────────────
 
 function closeAMA() {
-  document.getElementById('amaModal').classList.remove('active');
-  document.getElementById('amaText').value  = '';
-  document.getElementById('amaName').value  = '';
-  document.getElementById('charCount').textContent = '0';
+  modal.classList.remove('active');
+  if (sending) return;
+  clearDraft();
+  formError.style.display = 'none';
+  formSuccess.style.display = 'none';
 }
 
+async function apiRequest(options, readResponse) {
+  if (!BACKEND_URL) throw new Error('The AMA API is not configured.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${BACKEND_URL.replace(/\/+$/, '')}/api/questions`, {
+      ...options,
+      signal: controller.signal,
+      credentials: 'omit',
+      redirect: 'error',
+    });
+    return await readResponse(response);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-// ── Modal: send question to backend ──────────────────────────
+function submitResponse(response) {
+  if (response.status === 201) return;
+  if (response.status === 429) throw new Error('Too many questions. Please try again in a few minutes.');
+  if (response.status === 400 || response.status === 413 || response.status === 415) {
+    throw new Error('Could not accept this question. Check the form and try again.');
+  }
+  throw new Error('Could not confirm delivery. Please wait before resending.');
+}
 
 async function sendAMA() {
-  const question = document.getElementById('amaText').value.trim();
-  const askedBy  = document.getElementById('amaName').value.trim();
-  const errEl    = document.getElementById('amaError');
-  const okEl     = document.getElementById('amaSuccess');
-  const btn      = document.getElementById('sendBtn');
+  if (sending || !modal.classList.contains('active')) return;
+  const question = questionInput.value.trim();
+  const askedBy = nameInput.value.trim();
+  formError.style.display = 'none';
+  formSuccess.style.display = 'none';
 
-  // Clear previous error
-  errEl.style.display = 'none';
-
-  // Basic validation
-  if (!question || question.length < 3) {
-    errEl.textContent   = 'Please write a question (at least 3 characters).';
-    errEl.style.display = 'block';
+  if (Array.from(question).length < 3 || Array.from(question).length > 500 ||
+      Array.from(askedBy).length > 50) {
+    showFormError('Enter a question of 3 to 500 characters and a name of up to 50 characters.');
+    return;
+  }
+  if (!BACKEND_URL) {
+    showFormError('The AMA API is not configured.');
     return;
   }
 
-  // Disable button while request is in-flight
-  btn.disabled    = true;
-  btn.textContent = 'Sending...';
-
+  sending = true;
+  sendButton.disabled = true;
+  sendButton.textContent = 'Sending...';
+  nameInput.readOnly = true;
+  questionInput.readOnly = true;
   try {
-    const res = await fetch(`${BACKEND_URL}/api/questions`, {
-      method:  'POST',
+    await apiRequest({
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ question, askedBy }),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok) throw new Error(data.error || 'Failed to send');
-
-    // Success — show confirmation, then close modal
-    okEl.style.display  = 'block';
-    btn.textContent     = 'Sent! ✓';
-    setTimeout(() => closeAMA(), 1800);
-
-  } catch (err) {
-    // Show the error message in the modal
-    errEl.textContent   = err.message || 'Something went wrong, try again.';
-    errEl.style.display = 'block';
-    btn.disabled        = false;
-    btn.textContent     = 'Send question →';
+      body: JSON.stringify({ question, askedBy, website: honeypotInput.value }),
+    }, submitResponse);
+    clearDraft();
+    formSuccess.style.display = 'block';
+  } catch (error) {
+    showFormError(error.name === 'AbortError' || error.name === 'TypeError'
+      ? 'Could not confirm delivery. Please wait before resending.'
+      : error.message);
+  } finally {
+    sending = false;
+    sendButton.disabled = false;
+    sendButton.textContent = 'Send question →';
+    nameInput.readOnly = false;
+    questionInput.readOnly = false;
   }
 }
 
-
-// ── Character counter ─────────────────────────────────────────
-
-document.getElementById('amaText').addEventListener('input', function () {
-  document.getElementById('charCount').textContent = this.value.length;
+questionInput.addEventListener('input', () => {
+  questionCount.textContent = questionInput.value.length;
+});
+questionInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) sendAMA();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && modal.classList.contains('active')) closeAMA();
+});
+modal.addEventListener('click', (event) => {
+  if (event.target === modal) closeAMA();
 });
 
-
-// ── Keyboard shortcuts ────────────────────────────────────────
-
-// Ctrl/Cmd + Enter submits from the textarea
-document.getElementById('amaText').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendAMA();
-});
-
-// Escape closes the modal
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeAMA();
-});
-
-// Click outside the modal card to close
-document.getElementById('amaModal').addEventListener('click', function (e) {
-  if (e.target === this) closeAMA();
-});
-
-
-// ── Q&A feed: load from backend ──────────────────────────────
-
-async function loadQA() {
-  try {
-    const res  = await fetch(`${BACKEND_URL}/api/questions`);
-    const data = await res.json();
-    renderQA(data);
-  } catch {
-    // Backend not connected yet — the skeleton placeholders stay visible
-  }
+function textElement(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
-
-// ── Q&A feed: render answered questions ──────────────────────
+function formatDate(value) {
+  if (typeof value !== 'string') return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 1900) return '';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 function renderQA(questions) {
-  const grid = document.getElementById('qaGrid');
+  if (!Array.isArray(questions)) throw new Error('Invalid AMA feed.');
+  const cards = questions.slice(0, 100).flatMap((q) => {
+    if (!q || typeof q.question !== 'string' || typeof q.answer !== 'string' ||
+        !q.question.trim() || !q.answer.trim()) return [];
 
-  if (!questions || questions.length === 0) {
-    grid.innerHTML = `
-      <div class="qa-empty">
-        No questions answered yet — be the first to ask!
-      </div>
-    `;
-    return;
-  }
-
-  grid.innerHTML = questions.map((q) => `
-    <div class="qa-card">
-      <div class="qa-asker">
-        Asked by <strong>${escapeHtml(q.askedBy || 'Anonymous')}</strong>
-      </div>
-      <div class="qa-question">${escapeHtml(q.question)}</div>
-      <div class="qa-divider"></div>
-      <div>
-        <div class="qa-answer-label">Tora's answer</div>
-        <div class="qa-answer">${escapeHtml(q.answer)}</div>
-      </div>
-      <div class="qa-date">${formatDate(q.answeredAt)}</div>
-    </div>
-  `).join('');
-}
-
-
-// ── Helpers ───────────────────────────────────────────────────
-
-// Prevent XSS when inserting user-submitted text into the DOM
-function escapeHtml(str) {
-  if (!str) return '';
-  return str
-    .replace(/&/g,  '&amp;')
-    .replace(/</g,  '&lt;')
-    .replace(/>/g,  '&gt;');
-}
-
-// "14 May 2026"
-function formatDate(dateString) {
-  return new Date(dateString).toLocaleDateString('en-GB', {
-    day:   'numeric',
-    month: 'short',
-    year:  'numeric',
+    const card = textElement('div', 'qa-card');
+    const asker = textElement('div', 'qa-asker', 'Asked by ');
+    const name = typeof q.askedBy === 'string' && q.askedBy.trim() ? q.askedBy : 'Anonymous';
+    asker.append(textElement('strong', '', name));
+    const answer = document.createElement('div');
+    answer.append(
+      textElement('div', 'qa-answer-label', "Tora's answer"),
+      textElement('div', 'qa-answer', q.answer),
+    );
+    card.append(asker, textElement('div', 'qa-question', q.question),
+      textElement('div', 'qa-divider'), answer);
+    const date = formatDate(q.answeredAt);
+    if (date) card.append(textElement('div', 'qa-date', date));
+    return [card];
   });
+
+  qaGrid.replaceChildren(...(cards.length
+    ? cards
+    : [textElement('div', 'qa-empty', 'No questions answered yet — be the first to ask!')]));
 }
 
+async function loadQA() {
+  qaGrid.setAttribute('aria-busy', 'true');
+  try {
+    const data = await apiRequest({}, (response) => {
+      if (!response.ok) throw new Error('AMA feed unavailable.');
+      return response.json();
+    });
+    renderQA(data);
+  } catch {
+    const message = textElement('div', 'qa-empty', 'Could not load the AMA feed. ');
+    if (BACKEND_URL) {
+      const retry = textElement('button', 'btn-cancel', 'Retry');
+      retry.type = 'button';
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        loadQA();
+      });
+      message.append(retry);
+    }
+    qaGrid.replaceChildren(message);
+  } finally {
+    qaGrid.setAttribute('aria-busy', 'false');
+  }
+}
 
-// ── Kick off ──────────────────────────────────────────────────
 loadQA();

@@ -466,7 +466,7 @@
 
       <!-- Q&A feed — populated by ama.js on load -->
       <div id="qaFeed">
-        <div class="qa-grid" id="qaGrid">
+        <div class="qa-grid" id="qaGrid" aria-live="polite">
           <!-- Skeleton placeholders shown while the API call is in-flight -->
           <div class="qa-placeholder">
             <div class="ph-line ph-short"></div>
@@ -525,7 +525,7 @@
           I'll answer publicly on this page. You can stay anonymous.
         </p>
 
-        <label class="modal-label">
+        <label class="modal-label" for="amaName">
           Your name <span class="modal-label-hint">(optional)</span>
         </label>
         <input
@@ -535,7 +535,7 @@
           maxlength="50"
         />
 
-        <label class="modal-label">Your question</label>
+        <label class="modal-label" for="amaText">Your question</label>
         <textarea
           id="amaText"
           placeholder="What do you want to ask?"
@@ -543,8 +543,13 @@
         ></textarea>
         <div class="modal-char-count"><span id="charCount">0</span>/500</div>
 
-        <div class="modal-error" id="amaError"></div>
-        <div class="modal-success" id="amaSuccess">
+        <!-- Honeypot: hidden from people, bots fill it in and are silently dropped. -->
+        <div style="position:absolute;left:-9999px" aria-hidden="true">
+          <label for="amaWebsite">Website</label>
+          <input id="amaWebsite" type="text" tabindex="-1" autocomplete="off" />
+        </div>
+        <div class="modal-error" id="amaError" role="alert"></div>
+        <div class="modal-success" id="amaSuccess" role="status">
           ✓ Question sent! I'll answer it soon.
         </div>
 
@@ -562,6 +567,6 @@
      ============================================================ -->
     <script src="js/theme.js"></script>
     <script src="js/nav.js"></script>
-    <script src="js/ama.js"></script>
+    <script src="js/ama.js?v=honeypot"></script>
   </body>
 </html>
