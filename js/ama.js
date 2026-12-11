@@ -1,4 +1,4 @@
-const BACKEND_URL = '';
+const BACKEND_URL = 'https://ama-backend-ak1l.onrender.com';
 const API_TIMEOUT_MS = 80000; // Allow for a Render Free cold start.
 
 const modal = document.getElementById('amaModal');
