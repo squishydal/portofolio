@@ -124,6 +124,13 @@ section {
   color:   var(--gray);
 }
 
+/* Hardcoded greys are too dark on the dark background */
+[data-theme="dark"] .exp-bullets,
+[data-theme="dark"] .project-desc,
+[data-theme="dark"] .edu-detail {
+  color: #b8b5ac;
+}
+
 /* Tag row shared by experience AND projects */
 .exp-tags {
   display:    flex;
@@ -433,6 +440,11 @@ section {
 .ph-med     { width: 65%; }
 .ph-long    { width: 90%; }
 .ph-divider { height: 1px; background: var(--border); margin: 0.3rem 0; }
+
+[data-theme="dark"] .ph-line {
+  background:      linear-gradient(90deg, var(--border) 25%, #77746c 50%, var(--border) 75%);
+  background-size: 200% 100%;
+}
 
 @keyframes shimmer {
   0%   { background-position:  200% 0; }
