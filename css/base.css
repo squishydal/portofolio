@@ -8,16 +8,16 @@
 :root {
   --black:  #0a0a0a;
   --white:  #f7f5f0;
-  --gray:   #888;
-  --border: #d0cec8;
+  --gray:   #666;
+  --border: #a8a69f;
 }
 
 /* Swap every token when dark mode is active */
 [data-theme="dark"] {
   --black:  #f0ede6;
   --white:  #0f0f0d;
-  --gray:   #777;
-  --border: #2a2a26;
+  --gray:   #a0a09a;
+  --border: #4a4a44;
 }
 
 
